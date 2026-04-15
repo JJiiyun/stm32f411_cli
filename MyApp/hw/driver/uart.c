@@ -1,25 +1,26 @@
 #include "uart.h"
+#include "cmsis_os2.h"
 #include "stm32f4xx_hal_uart.h"
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <sys/_types.h>
 extern UART_HandleTypeDef huart2;
+
+static osMessageQueueId_t uart_rx_q = NULL;
 
 #define TIMEOUT 100
 
 #define UART_RX_BUF_LENGTH 256
 
-static uint8_t rx_buf[UART_RX_BUF_LENGTH];
-static uint32_t rx_buf_head = 0;
-static uint32_t rx_buf_tail = 0;
 static uint8_t rx_data;
 
-
-
-
 bool uartInit(void){
-
+    if (uart_rx_q == NULL) {
+        uart_rx_q = osMessageQueueNew(UART_RX_BUF_LENGTH, sizeof(uint8_t), 0);
+    }
     bool ret = uartOpen(0,9600);
     HAL_UART_Receive_IT(&huart2, &rx_data, 1);
 
@@ -29,36 +30,34 @@ bool uartInit(void){
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart){
 
     if(huart->Instance==USART2){
-        rx_buf[rx_buf_head] = rx_data;
-        rx_buf_head = (rx_buf_head + 1) % UART_RX_BUF_LENGTH;
-
-        HAL_UART_Receive_IT(&huart2, &rx_data,1);
+        if (uart_rx_q != NULL) {
+            osMessageQueuePut(uart_rx_q, &rx_data, 0, 0);
+        }
+        HAL_UART_Receive_IT(&huart2, &rx_data, 1);
     }
 }
 
 uint32_t uartAvailable(uint8_t ch){
-    uint32_t ret=0;
+    if (ch==0 && uart_rx_q != NULL) {
+        return osMessageQueueGetCount(uart_rx_q);
+    }
+    return 0;
+}
 
-    if(rx_buf_head != rx_buf_tail){
-        if(rx_buf_head > rx_buf_tail){
-            ret = rx_buf_head - rx_buf_tail;
-        }else{
-            ret = UART_RX_BUF_LENGTH - (rx_buf_tail - rx_buf_head);
-        }
+uint8_t uartRead(uint8_t ch){
+    uint8_t ret = 0 ;
+    if (ch==0 && uart_rx_q!=NULL) {
+        osMessageQueueGet(uart_rx_q, &ret, NULL, 0);
     }
     return ret;
 }
 
-uint8_t uartRead(uint8_t ch){
-    uint8_t ret=0;
-
-    if(rx_buf_head != rx_buf_tail){
-        ret = rx_buf[rx_buf_tail];
-        rx_buf_tail = (rx_buf_tail + 1) % UART_RX_BUF_LENGTH;
+bool uartReadBlock(uint8_t ch, uint8_t *p_data, uint32_t timeout) {
+    if(ch==0 && uart_rx_q != NULL) {
+        if(osMessageQueueGet(uart_rx_q, p_data, NULL, timeout) == osOK);
+        return true;
     }
-
-    return ret;
-
+    return false;
 }
 bool uartOpen(uint8_t ch, uint32_t baudrate){
     

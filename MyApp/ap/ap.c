@@ -1,4 +1,7 @@
 
+#include "FreeRTOS.h"
+#include "cmsis_os.h"
+#include "cmsis_os2.h"
 #include "stm32f411xe.h"
 #include "stm32f4xx_hal.h"
 #include "uart.h"
@@ -158,26 +161,41 @@ void cliGpio(uint8_t argc, char** argv){
 
 }
 
+static uint32_t led_toggle_period = 0;
+
 void cliLed(uint8_t argc, char** argv){
-    if(argc==2){
+    if(argc >= 2){
         if(strcmp(argv[1], "on")==0){
+            led_toggle_period = 0;
             ledOn();
             cliPrintf("LED ON\r\n");
         }
         else if(strcmp(argv[1], "off")==0){
+            led_toggle_period = 0;
             ledOff();
             cliPrintf("LED OFF\r\n");
         }
         else if(strcmp(argv[1], "toggle")==0){
-            ledToggle();
-            cliPrintf("LED TOGGLE\r\n");
-        }
-        else{
+            if (argc == 3) {
+                led_toggle_period = atoi(argv[2]);
+                if (led_toggle_period > 0) {
+                    cliPrintf("LED auto toggle every %d ms\r\n", led_toggle_period);
+                } else {
+                    cliPrintf("invalid period\r\n");
+                }
+            } else {
+                led_toggle_period = 0;
+                ledToggle();
+                cliPrintf("LED TOGGLE\r\n");
+            }
+        } else{
             cliPrintf("Invalid Command\r\n");
         } 
     }
     else{
-        cliPrintf("Usage: led [on|off|toggle]\r\n");
+        cliPrintf("Usage: led [on|off]\r\n");
+        cliPrintf("       led toggle\r\n");
+        cliPrintf("       led toggle [period]\r\n");
     }
 }
 
@@ -218,6 +236,19 @@ void cliSys(uint8_t argc, char** argv){
     }
 }
 
+void ledSystemTask(void *argument) {
+    while(1) {
+        if (led_toggle_period > 0) {
+            ledToggle();
+            // HAL Delay는 앞으로 쓰면 안됨. 시스템 전체를 멈추고 싶을 때 사용하기
+            osDelay(led_toggle_period);
+        } else {
+            osDelay(50);
+        }
+    }
+
+}
+
 void apInit(void){
     hwInit();
     cliAdd("led", cliLed);
@@ -229,10 +260,11 @@ void apInit(void){
 }
 
 void apMain(void){
-
-    uartPrintf(0, "Hello World!\r\n");
+    
+    uartPrintf(0, "LED Task Started\r\n");
     while(1){
         cliMain();
+        osDelay(1); // main이 돌 시간 양보 yield -> cliMain이 너무 오래 돌면 안되니까, apMain()에서 osDelay(1)을 줘서 1ms마다 cliMain()이 실행되도록 함.
     }
     
 }
