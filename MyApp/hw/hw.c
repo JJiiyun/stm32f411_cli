@@ -3,12 +3,10 @@
 #include "cli.h"
 #include "uart.h"
 
-
-
 void hwInit(void)
 {
     ledInit();
     uartInit();
     cliInit();
-
+    buttonInit();
 }

@@ -1,12 +1,162 @@
 
-#include "hw_def.h"
+#include "stm32f411xe.h"
 #include "stm32f4xx_hal.h"
 #include "uart.h"
 #include "cli.h"
 #include "bsp.h"
 #include <stdint.h>
 #include <string.h>
+#include <stdlib.h>
+#include <sys/types.h>
+#include "ctype.h"
+#include "hw_def.h"
 
+// button on / off == enable / disable
+void cliButton(uint8_t argc, char** argv){
+    if (argc == 2) {
+        if (strcmp(argv[1], "on") == 0) {
+            buttonEnable(true);
+            cliPrintf("%s\r\n", buttonGetEnable() ? "Button Enabled" : "Failed to Enable Button");
+        }
+        else if (strcmp(argv[1], "off") == 0) {
+            buttonEnable(false);
+            cliPrintf("%s\r\n", !(buttonGetEnable()) ? "Button Disabled" : "Failed to Disable Button");
+        }
+        else {
+            cliPrintf("Invalid Command\r\n");
+        }
+    } else {
+        cliPrintf("Usage: button [on|off]\r\n");
+        cliPrintf("Status: %s\r\n", buttonGetEnable() ? "Enabled" : "Disabled");
+    }
+}
+
+
+static bool isSafeAddress(uint32_t addr) {
+    // 1. f411 의 flash 영역 : 0x08000000 ~ 0x0807FFFF (256KB)
+    if (addr >= 0x08000000 && addr <= 0x0807FFFF) {
+        return true;
+    }
+    // 2. sram 영역 : 0x20000000 ~ 0x2001FFFF (128KB)
+    if (addr >= 0x20000000 && addr <= 0x2001FFFF) {
+        return true;
+    }
+    // 3. system memory
+    if (addr >= 0x1FFF0000 && addr <= 0x1FFF7A1F) {
+        return true;
+    }
+    //
+    if (addr >= 0x40000000 && addr <= 0x5FFFFFFF) {
+        return true;
+    }   
+    return false;
+}
+
+void cliMd(uint8_t argc, char** argv){
+    // 메모리 주소를 입력 -> 해당 주소의 값을 16진수로 출력
+    // FFFFFFFF 입력 -> hardfault_Handler로 진입 -> 디버깅해서 어떤 주소에서 에러가 났는지 확인 ->
+    // 해당 주소를 cli에서 입력해서 메모리 값을 확인    
+    if(argc >= 2) {
+        uint32_t addr = strtoul(argv[1], NULL, 16); // 16진수 문자열을 uint32_t로 변환
+        uint32_t length = 16;
+
+        if (argc >= 3) {
+            // strtoul은 문자열을 숫자로 변환하는 함수입니다. 세 번째 인자는 변환할 때 사용할 진수(base)를 지정합니다.
+            // base default = 0, 16진수로 변환하려면 base = 16
+            length = strtoul(argv[2], NULL, 0); // 길이 입력이 있으면 변환
+        }
+
+        for (uint32_t i = 0; i < length; i+=16) {
+
+            cliPrintf("%08x : %02x\r\n", addr + i); // 읽은 바이트를 16진수로 출력
+
+            for(uint32_t j=0; j<16; j++) {
+                if (i + j < length)
+                {
+                    uint32_t target_addr = addr + i + j;
+    
+                    if(isSafeAddress(target_addr)) {
+                        uint8_t val = *((volatile uint8_t*)target_addr); // 메모리에서 1바이트 읽기
+                        cliPrintf("%02X ", val);
+                    }
+                    else {
+                        cliPrintf("not valid address!! \r\n");
+                        break;
+                    }
+                    
+                }
+                else
+                {
+                    cliPrintf("    ");
+                }
+            }
+            // ascii code 값으로 
+            cliPrintf(" | ");
+
+            for (uint32_t j = 0; j < 16; j++) {
+                if (i + j < length)
+                {
+                    uint32_t target_addr = addr + i + j;
+                    if(isSafeAddress(target_addr)) {
+                        uint8_t val = *((volatile uint8_t*)target_addr); // 메모리에서 1바이트 읽기
+                        if (val >= 0x20 && val <= 0x7E) {
+                            cliPrintf("%c", val);
+                        }
+                        else {
+                            cliPrintf(".");
+                        }
+                    }
+                    else {
+                        cliPrintf("not valid address!! \r\n");
+                        break;
+                    }
+                }
+            }
+
+            cliPrintf("\r\n");
+
+        }
+        
+        
+    }
+    else {
+        cliPrintf("Usage: md [address(hex)] [length]\r\n");
+        cliPrintf("       md 08000000 32\r\n");
+    }
+}
+
+
+// argv[1] : "read" or "write"
+// argv[2] : port num + name (pin A5, B12)
+
+void cliGpio(uint8_t argc, char** argv){
+    if (argc >= 3) {
+        char port_char = tolower(argv[2][0]);
+        int pin_num = atoi(&argv[2][1]);
+    
+        uint8_t port_idx = port_char - 'a'; // 'a'가 0, 'b'가 1, 'c'가 2 ...
+        
+        if(strcmp(argv[1], "read") == 0) {
+            int8_t state = gpioExtRead(port_idx, pin_num);
+            if(state < 0) cliPrintf("Invalid GPIO Pin\r\n");
+            else cliPrintf("GPIO %c%d = %d\r\n", toupper(port_char), pin_num, state);
+        }
+        else if (strcmp(argv[1], "write") == 0 && argc == 4) {
+            int val = atoi(argv[3]);
+            if (gpioExtWrite(port_idx, pin_num, val)) {
+                cliPrintf("GPIO %c%d set to %d\r\n", toupper(port_char), pin_num, val);
+            }
+            else {
+                cliPrintf("Invalid Port or Pin\r\n");
+            }
+        }
+        else {
+            cliPrintf("Usage: GPIO Read [a~h][0~15]\r\n");
+            cliPrintf("       GPIO Write [a~h][0~15] [0|1]\r\n");
+        }
+    }
+
+}
 
 void cliLed(uint8_t argc, char** argv){
     if(argc==2){
@@ -24,7 +174,7 @@ void cliLed(uint8_t argc, char** argv){
         }
         else{
             cliPrintf("Invalid Command\r\n");
-        }
+        } 
     }
     else{
         cliPrintf("Usage: led [on|off|toggle]\r\n");
@@ -33,11 +183,38 @@ void cliLed(uint8_t argc, char** argv){
 
 void cliInfo(uint8_t argc, char** argv )
 {
-    if(argc==2 || strcmp(argv[1],"uptime")==0){
-     cliPrintf("System Uptime: %d ms \r\n", millis());  
+    // uint32_t rev = HAL_GetREVID();
+    // uint32_t hal = HAL_GetHalVersion();
+    uint32_t dev = HAL_GetDEVID();
+    uint32_t uid0, uid1, uid2;
+    uid0 = HAL_GetUIDw0();
+    uid1 = HAL_GetUIDw1();
+    uid2 = HAL_GetUIDw2();
+
+    if(argc == 1) {
+        cliPrintf("========================================================\r\n");
+        cliPrintf(" HW Model    :   STM32F411\r\n");
+        cliPrintf(" FW Version  :   1.0.0\r\n");
+        cliPrintf(" Build Date  :   %s.%s\r\n", __DATE__, __TIME__);
+        cliPrintf(" Serial Num  :   %08x-%08x-%08x\r\n", uid0, uid1, uid2);
+        cliPrintf(" Device ID   :   %08x\r\n", dev);
+        cliPrintf("========================================================\r\n");
+    }
+    else if(argc==2 || strcmp(argv[1],"uptime")==0){
+        cliPrintf("System Uptime: %d ms \r\n", millis());  
     }
     else{
-        cliPrintf("Usage: info [uptime]\r\n");
+        cliPrintf("Usage: info\r\n");
+        cliPrintf("       info [uptime]\r\n");
+    }
+}
+
+void cliSys(uint8_t argc, char** argv){
+    if(argc==2 && strcmp(argv[1], "reset")==0){
+        NVIC_SystemReset();
+    }
+    else{
+        cliPrintf("Usage: sys [reset]\r\n");
     }
 }
 
@@ -45,7 +222,12 @@ void apInit(void){
     hwInit();
     cliAdd("led", cliLed);
     cliAdd("info",cliInfo);
+    cliAdd("sys", cliSys);
+    cliAdd("gpio", cliGpio);
+    cliAdd("md", cliMd);
+    cliAdd("button", cliButton);
 }
+
 void apMain(void){
 
     uartPrintf(0, "Hello World!\r\n");

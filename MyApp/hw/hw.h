@@ -4,8 +4,11 @@
 #include "hw_def.h"
 #include "led.h"
 #include "uart.h"
+#include "my_gpio.h"
+#include "button.h"
+
 
 void hwInit(void);
 
 
-#endif //__HW_DRIVER_LED_H__
+#endif //__HW_DRIVER_HW_H__
