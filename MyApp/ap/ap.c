@@ -229,7 +229,7 @@ static uint32_t temp_read_period = 0;
 void cliTemp(uint8_t argc, char **argv) {
     if (argc == 1) {
         temp_read_period = 0;
-        float t = tempRead();
+        float t = tempReadAuto();
         cliPrintf("current Temp: %.2f *C\r\n", t);
     }
     else if(argc == 2) {
@@ -271,7 +271,7 @@ void ledSystemTask(void *argument) {
 void tempSystemTask(void *argument) {
     while(1) {
         if (temp_read_period > 0) {
-            float t = tempRead();
+            float t = tempReadAuto();
             cliPrintf("Current temp : %.2f *C\r\n", t);
             osDelay(temp_read_period);
         }
