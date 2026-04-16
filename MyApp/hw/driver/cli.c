@@ -1,11 +1,5 @@
-#include "cli.h"
-#include "cmsis_os.h"
 #include "stm32_hal_legacy.h"
-#include "uart.h"
-#include <stdint.h>
-#include <string.h>
-#include <stdarg.h>
-#include <stdio.h>
+#include "hw_def.h"
 
 #define CLI_LINE_BUF_MAX 128
 #define CLI_CMD_LIST_MAX 32
@@ -33,7 +27,6 @@ static char cli_history_buf[CLI_HIST_MAX][CLI_LINE_BUF_MAX];
 그래서 esc_state로 방향키 입력을 처리한다. esc_state가 0이면 일반 입력, 1이면 ESC가 입력된 상태, 2이면 ESC 다음에 [가 입력된 상태로 방향키 입력이 들어올 수 있는 상태로 본다.
 방향키 입력이 들어오면 히스토리 버퍼의 내용을 현재 라인 버퍼로 복사하고, 현재 라인 버퍼의 길이를 계산해서 cli_line_idx에 저장한다. 그리고 복사된 현재 라인 버퍼의 내용을 출력한다.
 */
-static uint8_t esc_state = 0;
 
 static uint8_t cli_hist_count = 0;
 static uint8_t cli_hist_write = 0;

@@ -1,5 +1,4 @@
-#include "cli.h"
-#include "stm32f4xx_hal_gpio.h"
+#include "button.h"
 
 static bool is_enable = false;
 void buttonInit(void) {

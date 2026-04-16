@@ -2,7 +2,6 @@
 #define _BSP_BSP_H_
 
 #include "hw_def.h"
-#include <stdint.h>
 
 void bspInit();
 

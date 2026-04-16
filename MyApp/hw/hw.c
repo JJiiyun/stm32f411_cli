@@ -1,7 +1,4 @@
-#include "hw_def.h"
 #include "hw.h"
-#include "cli.h"
-#include "uart.h"
 
 void hwInit(void)
 {
@@ -9,4 +6,5 @@ void hwInit(void)
     uartInit();
     cliInit();
     buttonInit();
+    tempInit();
 }

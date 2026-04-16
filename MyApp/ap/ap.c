@@ -1,18 +1,5 @@
 
-#include "FreeRTOS.h"
-#include "cmsis_os.h"
-#include "cmsis_os2.h"
-#include "stm32f411xe.h"
-#include "stm32f4xx_hal.h"
-#include "uart.h"
-#include "cli.h"
-#include "bsp.h"
-#include <stdint.h>
-#include <string.h>
-#include <stdlib.h>
-#include <sys/types.h>
-#include "ctype.h"
-#include "hw_def.h"
+#include "ap.h"
 
 // button on / off == enable / disable
 void cliButton(uint8_t argc, char** argv){
@@ -236,6 +223,37 @@ void cliSys(uint8_t argc, char** argv){
     }
 }
 
+static uint32_t temp_read_period = 0;
+
+void cliTemp(uint8_t argc, char **argv) {
+    if (argc == 1) {
+        temp_read_period = 0;
+        float t = tempRead();
+        cliPrintf("current Temp: %.2f *C\r\n", t);
+    }
+    else if(argc == 2) {
+        int period = atoi(argv[1]);
+        if (period > 0) {
+            temp_read_period = period;
+            cliPrintf("Temperature Auto-Read Started (%d ms)\r\n", period);
+        } else cliPrintf("invalid period.\r\n");
+    }
+    else {
+        cliPrintf("Usage: temp\r\n");
+        cliPrintf("       temp [period]\r\n");
+    }
+
+}
+
+void startDefaultTask(void *argument) {
+    apInit();
+    uartPrintf(0, "Temp Task Started\r\n");
+    while(1){
+        cliMain();
+        osDelay(1); // main이 돌 시간 양보 yield -> cliMain이 너무 오래 돌면 안되니까, apMain()에서 osDelay(1)을 줘서 1ms마다 cliMain()이 실행되도록 함.
+    }
+}
+
 void ledSystemTask(void *argument) {
     while(1) {
         if (led_toggle_period > 0) {
@@ -249,6 +267,17 @@ void ledSystemTask(void *argument) {
 
 }
 
+void tempSystemTask(void *argument) {
+    while(1) {
+        if (temp_read_period > 0) {
+            float t = tempRead();
+            cliPrintf("Current temp : %.2f *C\r\n", t);
+            osDelay(temp_read_period);
+        }
+        else osDelay(50);
+    }
+}
+
 void apInit(void){
     hwInit();
     cliAdd("led", cliLed);
@@ -257,14 +286,5 @@ void apInit(void){
     cliAdd("gpio", cliGpio);
     cliAdd("md", cliMd);
     cliAdd("button", cliButton);
-}
-
-void apMain(void){
-    
-    uartPrintf(0, "LED Task Started\r\n");
-    while(1){
-        cliMain();
-        osDelay(1); // main이 돌 시간 양보 yield -> cliMain이 너무 오래 돌면 안되니까, apMain()에서 osDelay(1)을 줘서 1ms마다 cliMain()이 실행되도록 함.
-    }
-    
+    cliAdd("temp", cliTemp);
 }

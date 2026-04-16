@@ -22,8 +22,6 @@
 #include "task.h"
 #include "main.h"
 #include "cmsis_os.h"
-#include "ap.h"
-
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
@@ -60,7 +58,14 @@ const osThreadAttr_t defaultTask_attributes = {
 osThreadId_t myTask02Handle;
 const osThreadAttr_t myTask02_attributes = {
   .name = "myTask02",
-  .stack_size = 128 * 4,
+  .stack_size = 256 * 4,
+  .priority = (osPriority_t) osPriorityLow,
+};
+/* Definitions for myTask03 */
+osThreadId_t myTask03Handle;
+const osThreadAttr_t myTask03_attributes = {
+  .name = "myTask03",
+  .stack_size = 256 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
 
@@ -71,6 +76,7 @@ const osThreadAttr_t myTask02_attributes = {
 
 void StartDefaultTask(void *argument);
 void ledSystemTask(void *argument);
+void tempSystemTask(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
@@ -107,6 +113,9 @@ void MX_FREERTOS_Init(void) {
   /* creation of myTask02 */
   myTask02Handle = osThreadNew(ledSystemTask, NULL, &myTask02_attributes);
 
+  /* creation of myTask03 */
+  myTask03Handle = osThreadNew(tempSystemTask, NULL, &myTask03_attributes);
+
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
   /* USER CODE END RTOS_THREADS */
@@ -124,17 +133,12 @@ void MX_FREERTOS_Init(void) {
   * @retval None
   */
 /* USER CODE END Header_StartDefaultTask */
-void StartDefaultTask(void *argument)
+__weak void StartDefaultTask(void *argument)
 {
   /* USER CODE BEGIN StartDefaultTask */
-  #include "ap.h"
-  apInit();
-  
-  
   /* Infinite loop */
   for(;;)
   {
-    apMain();
     osDelay(1);
   }
   /* USER CODE END StartDefaultTask */
@@ -150,14 +154,31 @@ void StartDefaultTask(void *argument)
 __weak void ledSystemTask(void *argument)
 {
   /* USER CODE BEGIN ledSystemTask */
-  apInit();
-  apMain();
   /* Infinite loop */
   for(;;)
   {
     osDelay(1);
   }
   /* USER CODE END ledSystemTask */
+}
+
+/* USER CODE BEGIN Header_tempSystemTask */
+/**
+* @brief Function implementing the myTask03 thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_tempSystemTask */
+__weak void tempSystemTask(void *argument)
+{
+  /* USER CODE BEGIN tempSystemTask */
+  
+  /* Infinite loop */
+  for(;;)
+  {
+    osDelay(1);
+  }
+  /* USER CODE END tempSystemTask */
 }
 
 /* Private application code --------------------------------------------------*/

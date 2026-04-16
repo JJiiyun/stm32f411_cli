@@ -2,7 +2,7 @@
 #define __HW_DRIVER_UART_H__
 
 #include "hw_def.h"
-#include <stdint.h>
+#include "stm32f4xx_hal_uart.h"
 
 
 bool uartInit(void);

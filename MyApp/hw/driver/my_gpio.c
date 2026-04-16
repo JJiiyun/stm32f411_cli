@@ -1,7 +1,5 @@
 #include "my_gpio.h"
-#include "stm32f411xe.h"
-#include "stm32f4xx_hal_gpio.h"
-#include <stdint.h>
+
 
 // CLOCK 설정이 안된 포트는 레지스터 접근이 안되기 때문에, 
 // 포트 번호에 따라 RCC->AHB1ENR 레지스터에서 해당 포트의 클럭을 활성화 시켜주는
