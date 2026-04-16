@@ -1,11 +1,15 @@
 #include "uart.h"
+#include "cmsis_os.h"
+#include "cmsis_os2.h"
+#include <stdio.h>
+
+#define TIMEOUT 100
+#define UART_RX_BUF_LENGTH 256
+
 extern UART_HandleTypeDef huart2;
 
 static osMessageQueueId_t uart_rx_q = NULL;
-
-#define TIMEOUT 100
-
-#define UART_RX_BUF_LENGTH 256
+static osMutexId_t uart_tx_mutex = NULL;
 
 static uint8_t rx_data;
 
@@ -13,6 +17,11 @@ bool uartInit(void){
     if (uart_rx_q == NULL) {
         uart_rx_q = osMessageQueueNew(UART_RX_BUF_LENGTH, sizeof(uint8_t), 0);
     }
+    
+    if (uart_tx_mutex == NULL) {
+        uart_tx_mutex = osMutexNew(NULL);
+    }
+
     bool ret = uartOpen(0,9600);
     HAL_UART_Receive_IT(&huart2, &rx_data, 1);
 
@@ -73,10 +82,17 @@ bool uartClose(uint8_t ch){
 
 
 uint32_t uartWrite(uint8_t ch, uint8_t *p_data, uint32_t len){
+    if (uart_tx_mutex == NULL) return 0;
+    
+    osMutexAcquire(uart_tx_mutex, osWaitForever);
 
-    if(HAL_UART_Transmit(&huart2,p_data,len, TIMEOUT)==HAL_OK)
-        return len;
-
+    if (HAL_UART_Transmit(&huart2,p_data,len, TIMEOUT)==HAL_OK){
+        
+    } else {
+        len = 0;
+    }
+    
+    osMutexRelease(uart_tx_mutex);
     return 0;
 }
 
