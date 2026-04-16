@@ -1,6 +1,7 @@
 
 #include "ap.h"
 #include "cli.h"
+#include "temp.h"
 
 // button on / off == enable / disable
 void cliButton(uint8_t argc, char** argv){
@@ -228,18 +229,27 @@ static uint32_t temp_read_period = 0;
 
 void cliTemp(uint8_t argc, char **argv) {
     if (argc == 1) {
+        if (temp_read_period > 0) {
+            tempStopAuto();
+        }
         temp_read_period = 0;
-        float t = tempReadAuto();
+        float t = tempReadSingle();
         cliPrintf("current Temp: %.2f *C\r\n", t);
     }
     else if(argc == 2) {
         int period = atoi(argv[1]);
         if (period > 0) {
+            tempStartAuto();
             temp_read_period = period;
+
             cliPrintf("Temperature Auto-Read Started (%d ms)\r\n", period);
-        } else cliPrintf("invalid period.\r\n");
+        } else {
+            tempStopAuto();
+            cliPrintf("invalid period.\r\n");
+        }
     }
     else {
+        tempStopAuto();
         cliPrintf("Usage: temp\r\n");
         cliPrintf("       temp [period]\r\n");
     }
