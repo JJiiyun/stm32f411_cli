@@ -1,6 +1,7 @@
 
 #include "ap.h"
 #include "cli.h"
+#include "led.h"
 #include "temp.h"
 
 // button on / off == enable / disable
@@ -157,28 +158,28 @@ void cliLed(uint8_t argc, char** argv){
         if(strcmp(argv[1], "on")==0){
             led_toggle_period = 0;
             ledOn();
-            cliPrintf("LED ON\r\n");
+            LOG_INF("LED ON\r\n");
         }
         else if(strcmp(argv[1], "off")==0){
             led_toggle_period = 0;
             ledOff();
-            cliPrintf("LED OFF\r\n");
+            LOG_INF("LED OFF\r\n");
         }
         else if(strcmp(argv[1], "toggle")==0){
             if (argc == 3) {
                 led_toggle_period = atoi(argv[2]);
                 if (led_toggle_period > 0) {
-                    cliPrintf("LED auto toggle every %d ms\r\n", led_toggle_period);
+                    LOG_INF("LED auto toggle every %d ms\r\n", led_toggle_period);
                 } else {
-                    cliPrintf("invalid period\r\n");
+                    LOG_WRN("invalid period\r\n");
                 }
             } else {
                 led_toggle_period = 0;
                 ledToggle();
-                cliPrintf("LED TOGGLE\r\n");
+                LOG_INF("LED TOGGLE\r\n");
             }
         } else{
-            cliPrintf("Invalid Command\r\n");
+            LOG_WRN("Invalid Command\r\n");
         } 
     }
     else{
@@ -268,6 +269,7 @@ void StartDefaultTask(void *argument) {
 void ledSystemTask(void *argument) {
     while(1) {
         if (led_toggle_period > 0) {
+            LOG_DBG("LED Toggle!\r\n");
             ledToggle();
             // HAL Delay는 앞으로 쓰면 안됨. 시스템 전체를 멈추고 싶을 때 사용하기
             osDelay(led_toggle_period);
@@ -289,8 +291,19 @@ void tempSystemTask(void *argument) {
     }
 }
 
+
+void apStopAutoTask(void) {
+    led_toggle_period = 0;
+    temp_read_period = 0;
+    tempStopAuto();
+    ledOff();
+}
+
 void apInit(void){
+    LOG_INF("Application Init... started\r\n");
     hwInit();
+    cliSetCtrlCHandler(apStopAutoTask);
+    
     cliAdd("led", cliLed);
     cliAdd("info",cliInfo);
     cliAdd("sys", cliSys);

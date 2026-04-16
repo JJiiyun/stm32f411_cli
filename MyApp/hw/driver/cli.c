@@ -1,5 +1,5 @@
-#include "stm32_hal_legacy.h"
-#include "hw_def.h"
+#include "cli.h"
+
 
 #define CLI_LINE_BUF_MAX 128
 #define CLI_CMD_LIST_MAX 32
@@ -21,7 +21,6 @@ static char cli_line_buf[CLI_LINE_BUF_MAX];
 static uint16_t cli_line_idx=0;
 
 static char cli_history_buf[CLI_HIST_MAX][CLI_LINE_BUF_MAX];
-
 /*
 방향키를 누르면 아스키코드가 3개정도 눌림.
 그래서 esc_state로 방향키 입력을 처리한다. esc_state가 0이면 일반 입력, 1이면 ESC가 입력된 상태, 2이면 ESC 다음에 [가 입력된 상태로 방향키 입력이 들어올 수 있는 상태로 본다.
@@ -39,6 +38,7 @@ typedef enum{
 }cli_input_state_t;
 
 static cli_input_state_t input_state = CLI_STATE_NORMAL;
+static cli_callback_t ctrl_c_handler = NULL;
 
 
 // refactoring CLI Function
@@ -126,6 +126,12 @@ void cliMain(void) {
     }
     
     switch(rx_data){
+        case 0x03:
+        // 함수포인터를 사용해 ap에 있는 함수를 가리키고 있음..
+            if(ctrl_c_handler != NULL) ctrl_c_handler(); 
+            cliPrintf("^C \r\nCLI> ");
+            cli_line_idx = 0;
+            break;
         case 0x1B:
             input_state = CLI_STATE_ESC_RCVD;
             break;
@@ -163,11 +169,17 @@ static void cliClear(uint8_t argc, char* argv[]){
 }
 
 void cliInit() {
+  ctrl_c_handler = NULL;
   cli_cmd_count = 0;
   cli_line_idx = 0;
 
   cliAdd("help", cliHelp);
   cliAdd("cls", cliClear);
+  cliAdd("log", cliLog);
+}
+
+void cliSetCtrlCHandler(cli_callback_t handler) {
+    ctrl_c_handler = handler;
 }
 
 void cliPrintf(const char *fmt, ...){

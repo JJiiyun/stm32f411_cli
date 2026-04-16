@@ -1,4 +1,6 @@
 #include "led.h"
+
+
 void ledInit(void)
 {
 
@@ -7,7 +9,6 @@ void ledInit(void)
 void ledOn(void)
 {
     HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_SET);
-
 }
 
 void ledOff(void)
