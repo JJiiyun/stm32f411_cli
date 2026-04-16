@@ -1,5 +1,6 @@
 
 #include "ap.h"
+#include "cli.h"
 
 // button on / off == enable / disable
 void cliButton(uint8_t argc, char** argv){
@@ -245,7 +246,7 @@ void cliTemp(uint8_t argc, char **argv) {
 
 }
 
-void startDefaultTask(void *argument) {
+void StartDefaultTask(void *argument) {
     apInit();
     uartPrintf(0, "Temp Task Started\r\n");
     while(1){
