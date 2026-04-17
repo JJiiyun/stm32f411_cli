@@ -2,7 +2,6 @@
 #define MYAPP_AP_MONITOR_H_
 
 #include "hw_def.h"
-#include <stdint.h>
 
 // ==========================================
 // 프로토콜 정의

@@ -1,13 +1,31 @@
-
 #include "ap.h"
-#include "FreeRTOS.h"
-#include "cli.h"
-#include "led.h"
-#include "log.h"
 #include "monitor.h"
-#include "temp.h"
+#include "cli.h"
 
-// button on / off == enable / disable
+static uint32_t led_toggle_period = 0;
+static uint32_t temp_read_period = 0;
+
+// 💡 [핵심] monitor.c에서 상태가 변할 때 호출해줄 콜백 함수
+void apMonitorSyncCallback(uint32_t period) {
+    if (period > 0) {
+        // 모니터링이 켜지면 센서 측정과 LED 토글 시작
+        temp_read_period = period;
+        led_toggle_period = period;
+        tempStartAuto(); // DMA 가동 시작 (이제 0.00이 안 나옴!)
+    } else {
+        // 모니터링이 꺼지면 중단
+        temp_read_period = 0;
+        led_toggle_period = 0;
+        tempStopAuto();
+        ledOff();
+    }
+}
+
+// Ctrl+C 눌렀을 때의 동작
+void apStopAutoTask(void) {
+    monitorOff(); // monitorOff를 부르면 내부적으로 apMonitorSyncCallback(0)이 호출됨
+}
+
 void cliButton(uint8_t argc, char** argv){
     if (argc == 2) {
         if (strcmp(argv[1], "on") == 0) {
@@ -26,6 +44,7 @@ void cliButton(uint8_t argc, char** argv){
         cliPrintf("Status: %s\r\n", buttonGetEnable() ? "Enabled" : "Disabled");
     }
 }
+
 
 
 static bool isSafeAddress(uint32_t addr) {
@@ -154,8 +173,6 @@ void cliGpio(uint8_t argc, char** argv){
 
 }
 
-static uint32_t led_toggle_period = 0;
-
 void cliLed(uint8_t argc, char** argv){
     if(argc >= 2){
         if(strcmp(argv[1], "on")==0){
@@ -229,7 +246,6 @@ void cliSys(uint8_t argc, char** argv){
     }
 }
 
-static uint32_t temp_read_period = 0;
 
 void cliTemp(uint8_t argc, char **argv) {
     if (argc == 1) {
@@ -260,48 +276,52 @@ void cliTemp(uint8_t argc, char **argv) {
 
 }
 
+// 태스크 1: Default Task (CLI + Monitor 전송 담당)
 void StartDefaultTask(void *argument) {
     apInit();
-    uartPrintf(0, "Temp Task Started\r\n");
+    uartPrintf(0, "System Task Started\r\n");
+    
+    uint32_t pre_time = millis();
+
     while(1){
-        cliMain();
-        osDelay(1); // main이 돌 시간 양보 yield -> cliMain이 너무 오래 돌면 안되니까, apMain()에서 osDelay(1)을 줘서 1ms마다 cliMain()이 실행되도록 함.
+        cliMain(); // 사용자 입력 처리
+        
+        if (isMonitoringOn()) {
+            uint32_t period = monitorGetPeriod();
+            if (period > 0 && (millis() - pre_time >= period)) {
+                pre_time = millis();
+                monitorSendPacket();
+            }
+        }
+        
+        osDelay(1); 
     }
 }
 
+// 태스크 2: LED 제어 및 값 업데이트
 void ledSystemTask(void *argument) {
     while(1) {
         if (led_toggle_period > 0) {
             ledToggle();
             bool led_state = ledGetStatus();
-
-            if(isMonitoringOn()) {
-                monitorUpdateValue(ID_OUT_LED_STATE, TYPE_BOOL, &led_state);
-            }
-            else {
-                LOG_DBG("LED TOGGLE!");
-            }
-            // HAL Delay는 앞으로 쓰면 안됨. 시스템 전체를 멈추고 싶을 때 사용하기
+            
+            // 모니터 패킷에 값 업데이트
+            monitorUpdateValue(ID_OUT_LED_STATE, TYPE_BOOL, &led_state);
             osDelay(led_toggle_period);
         } else {
-            bool led_state = ledGetStatus();
-            if (isMonitoringOn()) {
-                monitorUpdateValue(ID_OUT_LED_STATE, TYPE_BOOL, &led_state);
-            }
             osDelay(50);
         }
     }
-
 }
 
+// 태스크 3: 온도 센서 제어 및 값 업데이트
 void tempSystemTask(void *argument) {
     while(1) {
-        float t = tempReadAuto();
-        monitorUpdateValue(ID_ENV_TEMP, TYPE_FLOAT, &t);
-
         if (temp_read_period > 0) {
-            if (isMonitoringOn())
-                cliPrintf("Current temp : %.2f *C\r\n", t);
+            float t = tempReadAuto(); 
+            
+            // 모니터 패킷에 값 업데이트
+            monitorUpdateValue(ID_ENV_TEMP, TYPE_FLOAT, &t);
             osDelay(temp_read_period);
         } else {
             osDelay(50);
@@ -309,27 +329,16 @@ void tempSystemTask(void *argument) {
     }
 }
 
-void monitorSystemTask(void *argument) {
-    while(1) {
-        if(isMonitoringOn()) {
-            monitorSendPacket();
-        }
-        osDelay(1000);
-    }
-}
 
-void apStopAutoTask(void) {
-    led_toggle_period = 0;
-    temp_read_period = 0;
-    tempStopAuto();
-    ledOff();
-}
 
 void apInit(void){
     hwInit();
     LOG_INF("Application Init... started\r\n");
     logInit();
     monitorInit();
+
+    // 💡 여기서 하위 모듈(monitor)에 상위 함수의 포인터를 전달 (의존성 역전)
+    monitorSetSyncHandler(apMonitorSyncCallback);
 
     cliSetCtrlCHandler(apStopAutoTask);
     
