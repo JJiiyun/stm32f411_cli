@@ -1,7 +1,10 @@
 
 #include "ap.h"
+#include "FreeRTOS.h"
 #include "cli.h"
 #include "led.h"
+#include "log.h"
+#include "monitor.h"
 #include "temp.h"
 
 // button on / off == enable / disable
@@ -269,11 +272,22 @@ void StartDefaultTask(void *argument) {
 void ledSystemTask(void *argument) {
     while(1) {
         if (led_toggle_period > 0) {
-            LOG_DBG("LED Toggle!\r\n");
             ledToggle();
+            bool led_state = ledGetStatus();
+
+            if(isMonitoringOn()) {
+                monitorUpdateValue(ID_OUT_LED_STATE, TYPE_BOOL, &led_state);
+            }
+            else {
+                LOG_DBG("LED TOGGLE!");
+            }
             // HAL Delay는 앞으로 쓰면 안됨. 시스템 전체를 멈추고 싶을 때 사용하기
             osDelay(led_toggle_period);
         } else {
+            bool led_state = ledGetStatus();
+            if (isMonitoringOn()) {
+                monitorUpdateValue(ID_OUT_LED_STATE, TYPE_BOOL, &led_state);
+            }
             osDelay(50);
         }
     }
@@ -282,15 +296,27 @@ void ledSystemTask(void *argument) {
 
 void tempSystemTask(void *argument) {
     while(1) {
+        float t = tempReadAuto();
+        monitorUpdateValue(ID_ENV_TEMP, TYPE_FLOAT, &t);
+
         if (temp_read_period > 0) {
-            float t = tempReadAuto();
-            cliPrintf("Current temp : %.2f *C\r\n", t);
+            if (isMonitoringOn())
+                cliPrintf("Current temp : %.2f *C\r\n", t);
             osDelay(temp_read_period);
+        } else {
+            osDelay(50);
         }
-        else osDelay(50);
     }
 }
 
+void monitorSystemTask(void *argument) {
+    while(1) {
+        if(isMonitoringOn()) {
+            monitorSendPacket();
+        }
+        osDelay(1000);
+    }
+}
 
 void apStopAutoTask(void) {
     led_toggle_period = 0;
@@ -300,8 +326,11 @@ void apStopAutoTask(void) {
 }
 
 void apInit(void){
-    LOG_INF("Application Init... started\r\n");
     hwInit();
+    LOG_INF("Application Init... started\r\n");
+    logInit();
+    monitorInit();
+
     cliSetCtrlCHandler(apStopAutoTask);
     
     cliAdd("led", cliLed);
